@@ -1,0 +1,134 @@
+==============================================================================
+  GUÍA RÁPIDA: PAQUETES Y VERSIONES DE BIKECOMPFOLLOWUP
+==============================================================================
+
+IMPORTANTE: crear un tag NO genera nada en tu ordenador. Los paquetes los
+genera GitHub (GitHub Actions) y los deja en la release, en la página del
+repositorio > "Releases". El dashboard lee de ahí, no de la carpeta dist/.
+La carpeta dist/ solo se llena si ejecutas ./build.sh a mano.
+
+Rama principal de este proyecto: main
+Los workflows solo funcionan cuando .github/workflows/ y build.sh están
+commiteados y subidos a main (si trabajas en otra rama, haz merge a main).
+
+
+------------------------------------------------------------------------------
+1. PUBLICAR UNA VERSIÓN NUEVA
+------------------------------------------------------------------------------
+
+    git status                  (todo commiteado)
+    git push                    (todo subido)
+    git tag --sort=-v:refname | head -3     (ver la última versión)
+    git tag v1.2.0
+    git push origin v1.2.0
+
+En unos minutos (la app .dmg tarda 5-10), en GitHub:
+  - Actions > "Release" en verde.
+  - Releases > v1.2.0 con BikeCompFollowUp-1.2.0.tar.gz, .zip y .sha256 y la app <Nombre>-1.2.0.dmg.
+  - En el dashboard: "Sincronizar ahora".
+
+Si los tests fallan, la release NO se publica (Actions sale en rojo).
+Arregla el problema, haz commit y push, y relánzala (punto 2).
+
+
+------------------------------------------------------------------------------
+2. PUBLICAR A MANO (o un tag ya existente, o saltando los tests)
+------------------------------------------------------------------------------
+
+GitHub > Actions > "Release" (izquierda) > "Run workflow":
+  - version:     v1.2.0 (o la que sea)
+  - skip_tests:  márcalo solo si quieres publicar aunque fallen los tests.
+
+Si el tag ya existe, se empaqueta el código de ese tag.
+Si no existe, se crea sobre el último commit de main.
+Si la release ya existía, se reemplazan sus ficheros.
+
+
+------------------------------------------------------------------------------
+3. QUÉ HACE CADA COSA
+------------------------------------------------------------------------------
+
+  .github/workflows/ci.yml
+      En cada push a main y en cada pull request: pasa los tests (Python 3.11,
+      en macos-latest) y genera el paquete de código de prueba
+      (Actions > la ejecución > Artifacts > paquete-codigo).
+
+  .github/workflows/release.yml
+      Al subir un tag v*: tests + paquete de código + app de macOS (.dmg) + release.
+
+  build.sh
+      Construye el paquete de código. Se puede ejecutar en local:
+          ./build.sh v1.2.0               -> dist/BikeCompFollowUp-1.2.0.*
+          ./build.sh                      -> versión calculada con git
+          GIT_REF=v1.0 ./build.sh v1.0    -> el código de un tag concreto
+      Solo empaqueta lo que está en git: lo no commiteado NO entra.
+      Para cambiar qué entra: INCLUDE / EXCLUDE al principio de build.sh.
+
+
+------------------------------------------------------------------------------
+4. QUÉ LLEVA CADA PAQUETE
+------------------------------------------------------------------------------
+
+Paquete de código (BikeCompFollowUp-X.Y.Z.tar.gz / .zip):
+  la app de bicis (Toga) con su configuración de Briefcase, más:
+    VERSION      la versión
+    ejecutar.sh  arranca la aplicación; la primera vez crea un entorno
+                 virtual (.venv) con python3.11 e instala lo necesario.
+
+  Para usarlo:
+      tar -xzf BikeCompFollowUp-1.2.0.tar.gz
+      cd BikeCompFollowUp-1.2.0
+      ./ejecutar.sh
+
+App de macOS (<Nombre>-X.Y.Z.dmg):
+  Generada con Briefcase a partir de bikecompfollowapp/pyproject.toml. La versión de la app
+  se toma del tag (no hace falta tocar "version" en pyproject.toml).
+  Está firmada "ad-hoc" (sin certificado de Apple). La primera vez que la
+  abras, macOS dirá que no puede verificarla:
+      clic derecho sobre la app > Abrir > Abrir
+  o, si no deja:
+      xattr -dr com.apple.quarantine "/Applications/<Nombre>.app"
+
+  Las librerías que lleva la app son las de "requires" en
+  bikecompfollowapp/pyproject.toml. Si el código importa algo que no está ahí,
+  la app fallará al arrancar: añádelo a "requires".
+
+
+------------------------------------------------------------------------------
+5. VERSIONES (vMAYOR.MENOR.PARCHE)
+------------------------------------------------------------------------------
+
+  v1.2.0 -> v1.2.1   arreglo de un fallo
+  v1.2.0 -> v1.3.0   algo nuevo
+  v1.2.0 -> v2.0.0   cambio que rompe lo anterior
+  v1.3.0-beta.1      versión de prueba (sale como pre-release)
+  Empieza en v0.1.0 mientras el proyecto esté verde.
+
+  Siempre con "v" delante: el workflow solo reacciona a tags v*.
+
+
+------------------------------------------------------------------------------
+6. ARREGLOS RÁPIDOS
+------------------------------------------------------------------------------
+
+Tag creado pero no subido, quiero quitarlo:
+    git tag -d v1.2.0
+
+Tag subido por error:
+    1. GitHub > Releases > la release > Delete.
+    2. git push origin --delete v1.2.0 && git tag -d v1.2.0
+    Mejor que reutilizar el número: publica la siguiente.
+
+Error 403 / "Resource not accessible by integration" al publicar:
+    Settings > Actions > General > Workflow permissions >
+    "Read and write permissions" > Save. Y relanza (punto 2).
+
+Falla el paso "Construir la app de macOS (.dmg)":
+    Entra en el log del paso. Lo habitual es una dependencia sin versión
+    para macOS o un error en pyproject.toml. Prueba en local:
+        pip install briefcase
+        briefcase package macOS --packaging-format dmg --adhoc-sign
+
+El push falla con "cert already in hash table" en GitKraken:
+    Usa la terminal (git push) o activa en GitKraken el Git del sistema
+    (Preferences > Experimental > Use Git executable > /usr/bin/git).

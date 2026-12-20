@@ -6,3 +6,6 @@ Resources/client_secrets.txt
 .DS_Store
 
 __pycache__/stravaConnect.cpython-311.pyc
+
+# Paquetes generados por build.sh
+dist/

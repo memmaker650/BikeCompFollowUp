@@ -1,0 +1,54 @@
+# Integración continua de BikeCompFollowUp: en cada push a main y en cada pull request
+# pasa los tests y genera el paquete de código (sin publicarlo). El paquete queda 14 días como
+# artefacto descargable en la ejecución de Actions.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: macos-latest
+    env:
+      SDL_VIDEODRIVER: dummy   # pygame sin ventana ni sonido
+      SDL_AUDIODRIVER: dummy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar dependencias
+        working-directory: bikecompfollowapp
+        run: |
+          python - <<'EOF' > "$RUNNER_TEMP/requirements.txt"
+          import platform, tomllib
+          data = tomllib.load(open("pyproject.toml", "rb"))
+          app = next(iter(data["tool"]["briefcase"]["app"].values()))
+          plat = {"Darwin": "macOS", "Linux": "linux", "Windows": "windows"}[platform.system()]
+          reqs = app.get("requires", []) + app.get("test_requires", []) + app.get(plat, {}).get("requires", [])
+          print("\n".join(reqs))
+          EOF
+          python -m pip install -r "$RUNNER_TEMP/requirements.txt"
+      - name: Tests
+        working-directory: bikecompfollowapp
+        run: python -m pytest -q
+
+  paquete:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Construir paquete de código
+        run: ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paquete-codigo
+          path: dist/*
+          retention-days: 14
